@@ -386,11 +386,14 @@ function drawRoundedRect(c, x, y, w, h, r) {
 let started = false;
 let t0 = 0;
 let glow = [];
-let lastFrame = 0;
+let camZoom = 1, camX = W / 2, camY = H / 2;
 
 function resetAndPlay() {
   t0 = performance.now();
   glow = [];
+  camZoom = 1;
+  camX = W / 2;
+  camY = H / 2;
   const song = document.getElementById("song");
   song.currentTime = 0;
   song.play().catch(() => {});
@@ -436,15 +439,8 @@ function loop(now) {
     activeScene = sceneSlid;
   }
 
-  // 2) Drifting sorry text colored by the teddy
-  drawTextLayer(tTeddy);
-  renderColoredText(activeScene);
-
-  // 3) ASCII outline
-  drawOutline(activeScene);
-
-  // 4) Zoom-zoom pop-out sorry words across the teddy bear
-  if (tTeddy > 1.8 && (glow.length === 0 || tTeddy - glow[glow.length - 1].born > 0.65)) {
+  // 2) Spawn zoom-zoom pop-out sorry words across the teddy bear
+  if (tTeddy > 1.8 && (glow.length === 0 || tTeddy - glow[glow.length - 1].born > 0.75)) {
     glow.push({
       phrase: pick(SORRY),
       x: rand(260, 640),
@@ -454,6 +450,39 @@ function loop(now) {
     if (glow.length > 10) glow.shift();
   }
 
+  // Smooth camera zoom-in toward the currently popping word
+  let targetZoom = 1.0, targetX = W / 2, targetY = H / 2;
+  if (glow.length > 0) {
+    const active = glow[glow.length - 1];
+    const ak = tTeddy - active.born;
+    if (ak >= 0 && ak < 1.5) {
+      if (ak < 0.25) targetZoom = 1.0 + 0.22 * ease(ak / 0.25);
+      else if (ak < 0.45) targetZoom = 1.22 - 0.08 * ease((ak - 0.25) / 0.2);
+      else if (ak < 0.70) targetZoom = 1.14 + 0.14 * ease((ak - 0.45) / 0.25);
+      else targetZoom = 1.28 - 0.28 * ease((ak - 0.70) / 0.8);
+      targetX = W / 2 + (active.x - W / 2) * 0.35;
+      targetY = H / 2 + (active.y - H / 2) * 0.35;
+    }
+  }
+  camZoom += (targetZoom - camZoom) * 0.18;
+  camX += (targetX - camX) * 0.12;
+  camY += (targetY - camY) * 0.12;
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(camZoom, camZoom);
+  ctx.translate(-camX, -camY);
+
+  // 3) Drifting sorry text colored by the teddy
+  drawTextLayer(tTeddy);
+  renderColoredText(activeScene);
+
+  // 4) ASCII outline
+  drawOutline(activeScene);
+
+  // 5) Draw the zoom-zoom pop-out sorry words
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const item of glow.slice(-6)) {
@@ -482,6 +511,7 @@ function loop(now) {
     ctx.fillText(item.phrase, 0, 1);
     ctx.restore();
   }
+  ctx.restore();
 
   requestAnimationFrame(loop);
 }
